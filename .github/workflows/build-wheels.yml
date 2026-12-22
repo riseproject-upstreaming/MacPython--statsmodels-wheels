@@ -20,9 +20,10 @@ jobs:
       matrix:
         # Every job builds a single wheel. Linux x86_64 has two wheels for each
         # Python (manylinux and musllinux), so it has two jobs; the musllinux
-        # job is the one with variant musllinux. Linux aarch64 is built natively
-        # on an ARM runner. See CIBW_SKIP and CIBW_ARCHS_LINUX below.
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel, windows-11-arm]
+        # job is the one with variant musllinux. Linux aarch64 and riscv64 are
+        # built natively on ARM and RISC-V runners. See CIBW_SKIP and
+        # CIBW_ARCHS_LINUX below.
+        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-24.04-riscv, windows-latest, macos-latest, macos-15-intel, windows-11-arm]
         python: [cp310, cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
         python_impl: [Python]
         variant: [default, musllinux]
@@ -31,15 +32,25 @@ jobs:
             os: ubuntu-latest
             python_impl: Pyodide
         exclude:
+          # manylinux_2_39_riscv64 has no cp310, and scipy lacks cp315/cp315t
+          # riscv64 wheels
+          - os: ubuntu-24.04-riscv
+            python: cp310
+          - os: ubuntu-24.04-riscv
+            python: cp315
+          - os: ubuntu-24.04-riscv
+            python: cp315t
           - os: windows-11-arm
             python: cp310
           - os: windows-11-arm
             python: cp311
           - os: windows-11-arm
             python: cp312
-          # No musllinux wheels for aarch64 and no separate musllinux job
-          # outside of Linux x86_64
+          # No musllinux wheels for aarch64/riscv64 and no separate musllinux
+          # job outside of Linux x86_64
           - os: ubuntu-24.04-arm
+            variant: musllinux
+          - os: ubuntu-24.04-riscv
             variant: musllinux
           - os: windows-latest
             variant: musllinux
@@ -65,7 +76,7 @@ jobs:
       CIBW_TEST_COMMAND: python -c "import numpy, scipy, statsmodels.api; numpy.show_runtime(); numpy.show_config(); scipy.show_config(); statsmodels.test(['-m','(not slow and not example)','--randomly-dont-reset-seed'], exit=True)"
       # Avoid testing on emulated architectures and Pyodide
       # Skip testing for now on Windows ARM11 due to linalg segfaults upstream
-      CIBW_TEST_SKIP: "*-*linux_{aarch64,ppc64le,s390x}"
+      CIBW_TEST_SKIP: "*-*linux_{aarch64,ppc64le,s390x,riscv64}"
       CIBW_REPAIR_WHEEL_COMMAND_LINUX: 'auditwheel repair --strip -w {dest_dir} {wheel}'
       CIBW_BUILD_VERBOSITY: 1
       MULTIBUILD_WHEELS_STAGING_ACCESS: ${{ secrets.MULTIBUILD_WHEELS_STAGING_ACCESS }}
@@ -87,6 +98,9 @@ jobs:
           package-dir: statsmodels
         env:
           CIBW_BEFORE_BUILD: 'git submodule foreach git checkout  ${{ env.BUILD_COMMIT }}'
+          # Use the RISE wheel index on riscv64 for prebuilt numpy/scipy build
+          # dependencies until official riscv64 wheels are published on PyPI
+          CIBW_ENVIRONMENT_LINUX: ${{ matrix.os == 'ubuntu-24.04-riscv' && 'PIP_EXTRA_INDEX_URL=https://pypi.riseproject.dev/simple PIP_PREFER_BINARY=true' || '' }}
 
       - name: Build Pyodide wheel
         if: matrix.python_impl == 'Pyodide'
@@ -118,7 +132,7 @@ jobs:
 
       - name: Install conda
         uses: conda-incubator/setup-miniconda@v4
-        if: (runner.os != 'Windows') || ((runner.os == 'Windows') && (runner.arch != 'ARM64'))
+        if: matrix.os != 'ubuntu-24.04-riscv' && ((runner.os != 'Windows') || ((runner.os == 'Windows') && (runner.arch != 'ARM64')))
         with:
           # for installation of anaconda-client, required for upload to
           # anaconda.org
@@ -132,7 +146,7 @@ jobs:
 
       - name: Inspect conda and install anaconda-client
         shell: pwsh
-        if: (runner.os != 'Windows') || ((runner.os == 'Windows') && (runner.arch != 'ARM64'))
+        if: matrix.os != 'ubuntu-24.04-riscv' && ((runner.os != 'Windows') || ((runner.os == 'Windows') && (runner.arch != 'ARM64')))
         run: |
           conda info
           conda list
@@ -146,7 +160,7 @@ jobs:
           pip install --only-binary :all: anaconda-client
 
       - name: Upload wheels
-        if: ${{ always() }}
+        if: ${{ always() && matrix.os != 'ubuntu-24.04-riscv' }}
         shell: pwsh
         run: |
           # trigger an upload to the shared ecosystem
@@ -170,3 +184,18 @@ jobs:
             anaconda --verbose -t $env:TOKEN upload --force -u $env:ANACONDA_ORG ./wheelhouse/*.whl
             echo "PyPI-style index: https://pypi.anaconda.org/$ANACONDA_ORG/simple"
           }
+
+      - name: Upload wheels (Linux riscv64)
+        if: matrix.os == 'ubuntu-24.04-riscv' && env.ANACONDA_UPLOAD == 'true'
+        shell: bash
+        env:
+          PIP_EXTRA_INDEX_URL: https://pypi.riseproject.dev/simple
+          PIP_PREFER_BINARY: "true"
+        run: |
+          python3 -m venv "$RUNNER_TEMP/anaconda-venv"
+          "$RUNNER_TEMP/anaconda-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/anaconda-venv/bin/pip" install anaconda-client
+          echo "Uploading to $ANACONDA_ORG"
+          ls ./wheelhouse/*.whl
+          "$RUNNER_TEMP/anaconda-venv/bin/anaconda" --verbose -t "$TOKEN" upload --force -u "$ANACONDA_ORG" ./wheelhouse/*.whl
+          echo "PyPI-style index: https://pypi.anaconda.org/$ANACONDA_ORG/simple"
