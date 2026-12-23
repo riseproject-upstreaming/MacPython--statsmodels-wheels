@@ -23,38 +23,21 @@ jobs:
         # job is the one with variant musllinux. Linux aarch64 and riscv64 are
         # built natively on ARM and RISC-V runners. See CIBW_SKIP and
         # CIBW_ARCHS_LINUX below.
-        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-24.04-riscv, windows-latest, windows-11-arm]
-        python: [cp310, cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
+        os: [ubuntu-24.04-arm, ubuntu-24.04-riscv]
+        python: [cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
         python_impl: [Python]
         variant: [default, musllinux]
-        include:
-          - python: cp313
-            os: ubuntu-latest
-            python_impl: Pyodide
         exclude:
-          # manylinux_2_39_riscv64 has no cp310, and scipy lacks cp315/cp315t
-          # riscv64 wheels
-          - os: ubuntu-24.04-riscv
-            python: cp310
+          # scipy lacks cp315/cp315t riscv64 wheels
           - os: ubuntu-24.04-riscv
             python: cp315
           - os: ubuntu-24.04-riscv
             python: cp315t
-          - os: windows-11-arm
-            python: cp310
-          - os: windows-11-arm
-            python: cp311
-          - os: windows-11-arm
-            python: cp312
           # No musllinux wheels for aarch64/riscv64 and no separate musllinux
           # job outside of Linux x86_64
           - os: ubuntu-24.04-arm
             variant: musllinux
           - os: ubuntu-24.04-riscv
-            variant: musllinux
-          - os: windows-latest
-            variant: musllinux
-          - os: windows-11-arm
             variant: musllinux
     env:
       BUILD_COMMIT: "main"  # or a specific version, e.g., v0.13.1
