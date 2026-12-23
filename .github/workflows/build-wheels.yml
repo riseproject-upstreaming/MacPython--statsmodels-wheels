@@ -23,7 +23,7 @@ jobs:
         # job is the one with variant musllinux. Linux aarch64 and riscv64 are
         # built natively on ARM and RISC-V runners. See CIBW_SKIP and
         # CIBW_ARCHS_LINUX below.
-        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-24.04-riscv, windows-latest, macos-latest, macos-15-intel, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-24.04-riscv, windows-latest, windows-11-arm]
         python: [cp310, cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
         python_impl: [Python]
         variant: [default, musllinux]
@@ -53,10 +53,6 @@ jobs:
           - os: ubuntu-24.04-riscv
             variant: musllinux
           - os: windows-latest
-            variant: musllinux
-          - os: macos-latest
-            variant: musllinux
-          - os: macos-15-intel
             variant: musllinux
           - os: windows-11-arm
             variant: musllinux
